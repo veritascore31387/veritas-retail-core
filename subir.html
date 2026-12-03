@@ -1,0 +1,55 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Veritas Retail Core - Subir</title></head><body>
+<h2>Veritas Retail Core - Subir mi inventario</h2>
+<p>1. Toca Subir, 2. Elige tu archivo CSV, 3. Ve tu ayuda en segundos</p>
+<input type="file" id="archivo" accept=".csv" style="display:none">
+<button onclick="document.getElementById('archivo').click()">Subir mi inventario</button>
+<h3>Ayuda inteligente</h3>
+<div id="ayuda">Sin datos todavia. Toca Subir mi inventario.</div>
+<h3>Productos</h3>
+<div id="productos"></div>
+<script>
+document.getElementById('archivo').addEventListener('change', function(e){
+  const f=e.target.files[0];
+  if(!f)return;
+  const reader=new FileReader();
+  reader.onload=function(){
+    try{
+      const lineas=reader.result.trim().split("\n");
+      if(lineas.length<2){document.getElementById('ayuda').innerText="Archivo vacio. Debe tener encabezado + productos.";return;}
+      const enc=lineas[0].split(",").map(s=>s.trim().toLowerCase());
+      let lista=[];
+      for(let i=1;i<lineas.length;i++){
+        if(!lineas[i].trim())continue;
+        const v=lineas[i].split(",");
+        let p={};
+        enc.forEach((h,idx)=>{p[h]=(v[idx]||"").trim();});
+        p.stock=parseInt(p.stock||"0");
+        lista.push(p);
+      }
+      let ayuda=[];
+      const hoy=new Date();
+      lista.forEach(p=>{
+        let nombre=p.nombre||"Producto";
+        if(p.stock<5)ayuda.push("Stock bajo: "+nombre+" quedan "+p.stock);
+        if(p.vence){
+          let dias=Math.round((new Date(p.vence)-hoy)/(1000*60*60*24));
+          if(dias<=30)ayuda.push("URGENTE por vencer: "+nombre+" vence en "+dias+" dias - vendelo primero");
+          else if(dias<=90)ayuda.push("Aviso: "+nombre+" vence en "+dias+" dias");
+        }
+        if(p.talla)ayuda.push("Ropa: "+nombre+" talla "+p.talla);
+        if(p.mesa && p.mesa!=="0")ayuda.push("Mesa "+p.mesa+" esperando");
+        if(p.granel && p.granel!=="0")ayuda.push("Granel: "+nombre+" - controla peso");
+      });
+      if(ayuda.length===0)ayuda.push("Todo bien: sin alertas");
+      document.getElementById('ayuda').innerText=ayuda.join("\n");
+      document.getElementById('productos').innerText=lista.map(p=>p.nombre+" - stock "+p.stock+" - "+(p.negocio||"")).join("\n");
+    }catch(err){
+      document.getElementById('ayuda').innerText="Error leyendo archivo: "+err.message;
+    }
+  };
+  reader.readAsText(f);
+});
+</script></body></html>
