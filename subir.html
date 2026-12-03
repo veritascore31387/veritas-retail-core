@@ -3,53 +3,87 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Veritas Retail Core - Subir</title></head><body>
 <h2>Veritas Retail Core - Subir mi inventario</h2>
-<p>1. Toca Subir, 2. Elige tu archivo CSV, 3. Ve tu ayuda en segundos</p>
 <input type="file" id="archivo" accept=".csv" style="display:none">
 <button onclick="document.getElementById('archivo').click()">Subir mi inventario</button>
-<h3>Ayuda inteligente</h3>
-<div id="ayuda">Sin datos todavia. Toca Subir mi inventario.</div>
-<h3>Productos</h3>
-<div id="productos"></div>
+<h3>Que se vende hoy</h3><div id="vende">Sin datos todavia.</div>
+<h3>Que se compra</h3><div id="compra">Sin datos todavia.</div>
+<h3>Que se acaba</h3><div id="acaba">Sin datos todavia.</div>
+<h3>Que se vence</h3><div id="vence">Sin datos todavia.</div>
+<h3>Cuanto se gana hoy</h3><div id="gana">Sin datos todavia.</div>
+<h3>Chatbot inteligente - Pregunta al agente</h3>
+<input type="text" id="pregunta" placeholder="Ej: Que se vence? Que compro? Que vendo primero?" style="width:90%;padding:8px">
+<button onclick="preguntar()">Preguntar</button>
+<div id="respuesta">Sube tu CSV primero, despues pregunta.</div>
 <script>
+let lista=[];
+function normalizar(s){ return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""); }
 document.getElementById('archivo').addEventListener('change', function(e){
-  const f=e.target.files[0];
-  if(!f)return;
-  const reader=new FileReader();
-  reader.onload=function(){
-    try{
-      const lineas=reader.result.trim().split("\n");
-      if(lineas.length<2){document.getElementById('ayuda').innerText="Archivo vacio. Debe tener encabezado + productos.";return;}
-      const enc=lineas[0].split(",").map(s=>s.trim().toLowerCase());
-      let lista=[];
-      for(let i=1;i<lineas.length;i++){
-        if(!lineas[i].trim())continue;
-        const v=lineas[i].split(",");
-        let p={};
-        enc.forEach((h,idx)=>{p[h]=(v[idx]||"").trim();});
-        p.stock=parseInt(p.stock||"0");
-        lista.push(p);
-      }
-      let ayuda=[];
-      const hoy=new Date();
-      lista.forEach(p=>{
-        let nombre=p.nombre||"Producto";
-        if(p.stock<5)ayuda.push("Stock bajo: "+nombre+" quedan "+p.stock);
-        if(p.vence){
-          let dias=Math.round((new Date(p.vence)-hoy)/(1000*60*60*24));
-          if(dias<=30)ayuda.push("URGENTE por vencer: "+nombre+" vence en "+dias+" dias - vendelo primero");
-          else if(dias<=90)ayuda.push("Aviso: "+nombre+" vence en "+dias+" dias");
-        }
-        if(p.talla)ayuda.push("Ropa: "+nombre+" talla "+p.talla);
-        if(p.mesa && p.mesa!=="0")ayuda.push("Mesa "+p.mesa+" esperando");
-        if(p.granel && p.granel!=="0")ayuda.push("Granel: "+nombre+" - controla peso");
-      });
-      if(ayuda.length===0)ayuda.push("Todo bien: sin alertas");
-      document.getElementById('ayuda').innerText=ayuda.join("\n");
-      document.getElementById('productos').innerText=lista.map(p=>p.nombre+" - stock "+p.stock+" - "+(p.negocio||"")).join("\n");
-    }catch(err){
-      document.getElementById('ayuda').innerText="Error leyendo archivo: "+err.message;
+  const f=e.target.files[0]; if(!f)return;
+  const r=new FileReader();
+  r.onload=function(){
+    const lineas=r.result.trim().split("\n");
+    const enc=lineas[0].split(",").map(s=>s.trim().toLowerCase());
+    lista=[];
+    for(let i=1;i<lineas.length;i++){
+      if(!lineas[i].trim())continue;
+      const v=lineas[i].split(","); let p={};
+      enc.forEach((h,idx)=>{p[h]=(v[idx]||"").trim();});
+      p.stock=parseInt(p.stock||"0"); p.precio=parseFloat(p.precio||"0"); p.costo=parseFloat(p.costo||"0"); p.vendido=parseInt(p.vendido_hoy||p.vendido||"0");
+      lista.push(p);
     }
+    let vende=[], compra=[], acaba=[], vence=[], gana=0, total=0;
+    const hoy=new Date();
+    lista.sort((a,b)=>b.vendido-a.vendido);
+    lista.forEach(p=>{
+      let n=p.nombre||"Producto";
+      total+=p.vendido; gana+=(p.precio-p.costo)*p.vendido;
+      if(p.vendido>0) vende.push(n+" - "+p.vendido+" vendidos");
+      if(p.stock<5){ compra.push("Compra: "+n+" quedan "+p.stock+" - pide 10 mas"); acaba.push("Se acaba: "+n+" quedan "+p.stock); }
+      if(p.vence){
+        let dias=Math.round((new Date(p.vence)-hoy)/(1000*60*60*24));
+        if(dias<=30) vence.push("Vende primero: "+n+" vence en "+dias+" dias - oferta hoy");
+      }
+      if(p.talla) vende.push("Ropa: "+n+" talla "+p.talla);
+      if(p.mesa && p.mesa!=="0") vende.push("Mesa "+p.mesa+" - "+n);
+      if(p.granel && p.granel!=="0") vende.push("Granel: "+n);
+    });
+    document.getElementById('vende').innerText=vende.length?vende.join("\n"):"Hoy no se vendio nada.";
+    document.getElementById('compra').innerText=compra.length?compra.join("\n"):"No hay que comprar.";
+    document.getElementById('acaba').innerText=acaba.length?acaba.join("\n"):"Nada se acaba.";
+    document.getElementById('vence').innerText=vence.length?vence.join("\n"):"Nada por vencer.";
+    document.getElementById('gana').innerText="Vendiste "+total+" productos hoy, ganaste $"+gana.toFixed(2);
+    document.getElementById('respuesta').innerText="Listo. Ahora pregunta: Que se vence? Que compro? Que vendo primero?";
   };
-  reader.readAsText(f);
+  r.readAsText(f);
 });
+function preguntar(){
+  if(lista.length===0){ document.getElementById('respuesta').innerText="Primero sube tu CSV."; return; }
+  let q=normalizar(document.getElementById('pregunta').value||"");
+  let hoy=new Date(); let res="";
+  if(q.includes("vence")||q.includes("vencer")){
+    let v=lista.filter(p=>p.vence && Math.round((new Date(p.vence)-hoy)/(1000*60*60*24))<=30);
+    res=v.length? "Se vence: "+v.map(p=>p.nombre+" vence en "+Math.round((new Date(p.vence)-hoy)/(1000*60*60*24))+" dias - vendelo primero").join(". ") : "Nada por vencer.";
+  } else if(q.includes("compr")||q.includes("pedir")){
+    let c=lista.filter(p=>p.stock<5);
+    res=c.length? "Compra: "+c.map(p=>p.nombre+" quedan "+p.stock+" - pide 10 mas").join(". ") : "No hay que comprar.";
+  } else if(q.includes("acaba")||q.includes("agota")){
+    let c=lista.filter(p=>p.stock<5);
+    res=c.length? "Se acaba: "+c.map(p=>p.nombre+" quedan "+p.stock).join(". ") : "Nada se acaba.";
+  } else if(q.includes("vende")||q.includes("primero")){
+    let s=[...lista].sort((a,b)=>b.vendido-a.vendido);
+    res=s.length? "Vende primero: "+s[0].nombre+" - "+s[0].vendido+" vendidos hoy." : "Sin ventas.";
+  } else if(q.includes("gana")||q.includes("plata")){
+    let g=0, t=0; lista.forEach(p=>{ g+=(p.precio-p.costo)*p.vendido; t+=p.vendido; });
+    res="Hoy vendiste "+t+" productos, ganaste $"+g.toFixed(2)+".";
+  } else if(q.includes("mesa")){
+    let m=lista.filter(p=>p.mesa && p.mesa!=="0");
+    res=m.length? "Mesas: "+m.map(p=>"Mesa "+p.mesa+" - "+p.nombre).join(". ") : "No hay mesas.";
+  } else if(q.includes("talla")){
+    let t=lista.filter(p=>p.talla);
+    res=t.length? "Ropa: "+t.map(p=>p.nombre+" talla "+p.talla+" quedan "+p.stock).join(". ") : "No hay tallas.";
+  } else {
+    res="Puedo responder: Que se vence? Que compro? Que se acaba? Que vendo primero? Cuanto gano? Que mesa? Que talla?";
+  }
+  document.getElementById('respuesta').innerText=res;
+}
 </script></body></html>
